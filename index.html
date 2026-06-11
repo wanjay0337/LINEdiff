@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LINE 聊天記錄對比器</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f0f;
+    --bg2: #1a1a1a;
+    --bg3: #242424;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8e8e8;
+    --text2: #888;
+    --text3: #555;
+    --green: #22c55e;
+    --green-bg: rgba(34,197,94,0.10);
+    --green-border: rgba(34,197,94,0.25);
+    --blue: #3b82f6;
+    --blue-bg: rgba(59,130,246,0.10);
+    --blue-border: rgba(59,130,246,0.25);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245,158,11,0.10);
+    --amber-border: rgba(245,158,11,0.25);
+    --red: #ef4444;
+    --red-bg: rgba(239,68,68,0.08);
+    --accent: #06b6d4;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+
+  body {
+    font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* ── header ── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 18px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    z-index: 100;
+  }
+  .logo {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, #06c755 0%, #06b6d4 100%);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700; color: #fff;
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 16px; font-weight: 600; color: var(--text); }
+  header p  { font-size: 12px; color: var(--text2); margin-top: 1px; }
+
+  /* ── main layout ── */
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 24px; }
+
+  /* ── upload area ── */
+  .upload-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  @media (max-width: 640px) { .upload-grid { grid-template-columns: 1fr; } }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border2);
+    border-radius: var(--radius-lg);
+    padding: 32px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+    min-height: 140px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  }
+  .drop-zone:hover, .drop-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(6,182,212,0.04);
+  }
+  .drop-zone.loaded { border-style: solid; border-color: var(--accent); background: rgba(6,182,212,0.06); }
+  .drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon { font-size: 28px; }
+  .drop-label { font-size: 13px; font-weight: 600; color: var(--text); }
+  .drop-hint  { font-size: 11px; color: var(--text2); }
+  .drop-tag   { font-size: 10px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .tag-a      { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-border); }
+  .tag-b      { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-border); }
+  .file-info  { font-size: 12px; color: var(--accent); margin-top: 4px; }
+
+  /* ── settings panel ── */
+  .settings-panel {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    margin-bottom: 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+  }
+  .setting-item label { font-size: 12px; color: var(--text2); margin-bottom: 6px; display: block; }
+  .setting-item input[type=text],
+  .setting-item input[type=number],
+  .setting-item select {
+    width: 100%;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    color: var(--text);
+    padding: 7px 10px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .setting-item input:focus, .setting-item select:focus { border-color: var(--accent); }
+
+  .toggle-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .toggle-row input[type=checkbox] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
+  .toggle-row span { font-size: 13px; color: var(--text); }
+
+  /* ── action button ── */
+  .btn-primary {
+    width: 100%;
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: var(--radius);
+    padding: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s, transform 0.1s;
+    margin-bottom: 32px;
+    letter-spacing: 0.02em;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:active { transform: scale(0.99); }
+  .btn-primary:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* ── stats bar ── */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    text-align: center;
+  }
+  .stat-num { font-size: 22px; font-weight: 700; }
+  .stat-lbl { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .stat-green { color: var(--green); }
+  .stat-blue  { color: var(--blue); }
+  .stat-amber { color: var(--amber); }
+  .stat-red   { color: var(--red); }
+  .stat-gray  { color: var(--text2); }
+
+  /* ── diff view ── */
+  .diff-header {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin-bottom: 2px;
+  }
+  .diff-col-header {
+    background: var(--bg3);
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding: 10px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text2);
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  .diff-container { }
+  .diff-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin-bottom: 1px;
+  }
+  .diff-cell {
+    background: var(--bg2);
+    padding: 8px 14px;
+    min-height: 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .diff-cell.empty { background: var(--bg3); opacity: 0.5; }
+  .diff-cell.only-a { background: var(--green-bg); border-left: 2px solid var(--green); }
+  .diff-cell.only-b { background: var(--blue-bg);  border-left: 2px solid var(--blue); }
+  .diff-cell.modified { background: var(--amber-bg); border-left: 2px solid var(--amber); }
+  .diff-cell.recalled { background: var(--red-bg); border-left: 2px solid var(--red); opacity: 0.7; }
+  .diff-cell.system-msg { opacity: 0.45; }
+
+  .msg-meta { font-size: 10px; color: var(--text3); margin-bottom: 3px; display: flex; gap: 8px; align-items: center; }
+  .msg-sender { color: var(--text2); font-weight: 600; }
+  .msg-time   { color: var(--text3); }
+  .msg-body   { font-size: 13px; color: var(--text); word-break: break-word; }
+  .msg-body.media { color: var(--text3); font-style: italic; }
+  .msg-body.recalled { color: var(--red); font-style: italic; }
+  .date-divider {
+    text-align: center;
+    color: var(--text3);
+    font-size: 11px;
+    padding: 12px 0 4px;
+    grid-column: 1 / -1;
+  }
+
+  /* legend */
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 20px; padding: 14px 16px;
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); }
+  .legend-dot  { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* virtual scroll wrapper */
+  #diff-scroll { max-height: 72vh; overflow-y: auto; border-radius: var(--radius); }
+  #diff-scroll::-webkit-scrollbar { width: 6px; }
+  #diff-scroll::-webkit-scrollbar-track { background: transparent; }
+  #diff-scroll::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+  .empty-state {
+    text-align: center; padding: 64px 24px;
+    color: var(--text3); font-size: 14px;
+  }
+  .empty-state .emoji { font-size: 40px; margin-bottom: 12px; }
+
+  /* filter bar */
+  .filter-bar {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center;
+  }
+  .filter-bar input[type=text] {
+    flex: 1; min-width: 160px;
+    background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: var(--radius); color: var(--text);
+    padding: 7px 12px; font-size: 13px; outline: none;
+    transition: border-color 0.15s;
+  }
+  .filter-bar input:focus { border-color: var(--accent); }
+  .filter-btn {
+    background: var(--bg2); border: 1px solid var(--border2);
+    border-radius: var(--radius); color: var(--text2);
+    padding: 7px 12px; font-size: 12px; cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+    white-space: nowrap;
+  }
+  .filter-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 600; }
+  .filter-btn:hover:not(.active) { background: var(--bg3); color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">L</div>
+  <div>
+    <h1>LINE 聊天記錄對比器</h1>
+    <p>所有處理均在本機完成，不上傳任何資料</p>
+  </div>
+</header>
+
+<main>
+  <!-- Upload -->
+  <div class="upload-grid">
+    <div class="drop-zone" id="zone-a" ondragover="onDragOver(event,'a')" ondragleave="onDragLeave('a')" ondrop="onDrop(event,'a')">
+      <input type="file" accept=".txt" onchange="onFileSelect(event,'a')">
+      <div class="drop-icon">📂</div>
+      <div class="drop-tag tag-a">檔案 A</div>
+      <div class="drop-label">拖曳或點擊選擇</div>
+      <div class="drop-hint">LINE 匯出的 .txt 檔</div>
+      <div class="file-info" id="info-a"></div>
+    </div>
+    <div class="drop-zone" id="zone-b" ondragover="onDragOver(event,'b')" ondragleave="onDragLeave('b')" ondrop="onDrop(event,'b')">
+      <input type="file" accept=".txt" onchange="onFileSelect(event,'b')">
+      <div class="drop-icon">📂</div>
+      <div class="drop-tag tag-b">檔案 B</div>
+      <div class="drop-label">拖曳或點擊選擇</div>
+      <div class="drop-hint">LINE 匯出的 .txt 檔</div>
+      <div class="file-info" id="info-b"></div>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div class="settings-panel">
+    <div class="setting-item">
+      <label>時間容差（分鐘）</label>
+      <input type="number" id="opt-tolerance" value="2" min="0" max="60">
+    </div>
+    <div class="setting-item">
+      <label>篩選發言者（空白 = 全部）</label>
+      <input type="text" id="opt-sender" placeholder="例：小明">
+    </div>
+    <div class="setting-item">
+      <label>搜尋關鍵字</label>
+      <input type="text" id="opt-keyword" placeholder="例：匯款">
+    </div>
+    <div class="setting-item" style="display:flex;flex-direction:column;gap:10px;justify-content:center;">
+      <label class="toggle-row">
+        <input type="checkbox" id="opt-hide-media" checked>
+        <span>隱藏媒體訊息（貼圖/照片/影片）</span>
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="opt-hide-system" checked>
+        <span>隱藏系統訊息（加入/離開）</span>
+      </label>
+    </div>
+  </div>
+
+  <button class="btn-primary" id="btn-compare" onclick="runCompare()" disabled>
+    選擇兩個檔案後開始對比
+  </button>
+
+  <!-- Results -->
+  <div id="results" style="display:none">
+    <div class="stats-bar" id="stats-bar"></div>
+
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>僅 A 有（B 可能已刪除）</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--blue)"></div>僅 B 有</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--amber)"></div>內容有差異</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>收回訊息</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--bg3)"></div>兩邊一致</div>
+    </div>
+
+    <div class="filter-bar">
+      <input type="text" id="live-search" placeholder="即時搜尋訊息內容…" oninput="applyFilter()">
+      <button class="filter-btn active" id="fb-all" onclick="setFilter('all')">全部</button>
+      <button class="filter-btn" id="fb-diff" onclick="setFilter('diff')">僅顯示差異</button>
+      <button class="filter-btn" id="fb-only-a" onclick="setFilter('only-a')">A 獨有</button>
+      <button class="filter-btn" id="fb-only-b" onclick="setFilter('only-b')">B 獨有</button>
+    </div>
+
+    <div class="diff-header">
+      <div class="diff-col-header"><span class="drop-tag tag-a" style="font-size:10px">A</span><span id="header-name-a">檔案 A</span></div>
+      <div class="diff-col-header"><span class="drop-tag tag-b" style="font-size:10px">B</span><span id="header-name-b">檔案 B</span></div>
+    </div>
+    <div id="diff-scroll">
+      <div id="diff-container" class="diff-container"></div>
+    </div>
+  </div>
+
+  <div id="empty" class="empty-state">
+    <div class="emoji">💬</div>
+    <div>匯入兩個 LINE 聊天記錄 .txt 檔案開始比較</div>
+  </div>
+</main>
+
+<script>
+/* ── State ── */
+const state = { a: null, b: null, rows: [], filter: 'all' };
+
+/* ── Drag & Drop ── */
+function onDragOver(e, which) { e.preventDefault(); document.getElementById('zone-'+which).classList.add('dragover'); }
+function onDragLeave(which)   { document.getElementById('zone-'+which).classList.remove('dragover'); }
+function onDrop(e, which)     { e.preventDefault(); onDragLeave(which); const f = e.dataTransfer.files[0]; if (f) loadFile(f, which); }
+function onFileSelect(e, which){ const f = e.target.files[0]; if (f) loadFile(f, which); }
+
+function loadFile(file, which) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    let text = e.target.result;
+    // strip BOM
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const msgs = parseLineExport(text);
+    state[which] = { name: file.name, msgs };
+    const zone = document.getElementById('zone-'+which);
+    zone.classList.add('loaded');
+    document.getElementById('info-'+which).textContent = file.name + '（' + msgs.length + ' 則訊息）';
+    checkReady();
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+function checkReady() {
+  const btn = document.getElementById('btn-compare');
+  if (state.a && state.b) {
+    btn.disabled = false;
+    btn.textContent = '▶ 開始智慧對比';
+  }
+}
+
+/* ── Parser ── */
+/*
+  Handles:
+  - iOS  : 上午/下午 H:MM  TAB  sender  TAB  content
+  - Android: HH:MM  TAB  sender  TAB  content (or with space separator for some versions)
+  - Date lines: YYYY/MM/DD（weekday）or YYYY.MM.DD
+  - Recalled: 已收回訊息  /  撤回了一条消息 etc.
+  - System: 已加入  已離開  加入了  等
+  - Media: [貼圖] [照片] [影片] [語音訊息] [檔案] [連結]
+*/
+function parseLineExport(text) {
+  const lines = text.split(/\r?\n/);
+  const msgs = [];
+  let curDate = '';
+
+  // DATE patterns
+  const reDateSlash = /^(\d{4})\/(\d{1,2})\/(\d{1,2})/;  // 2026/06/11
+  const reDateDot   = /^(\d{4})\.(\d{1,2})\.(\d{1,2})/;  // 2026.06.11
+
+  // TIME patterns
+  const reMsg24 = /^(\d{1,2}:\d{2})\t(.+?)\t([\s\S]*)$/;       // Android 24h
+  const reMsgAMPM = /^(上午|下午|午前|午後)\s*(\d{1,2}:\d{2})\t(.+?)\t([\s\S]*)$/; // iOS 12h
+  const reMsgAMPM2 = /^(\d{1,2}:\d{2})\s(AM|PM)\t(.+?)\t([\s\S]*)$/i;            // some versions
+
+  // System / recalled keywords
+  const reSys = /(已加入|已離開|加入了|退出了|被移出|已被移除|已更換|已重設|您已|邀請|已儲存|儲存紀錄)/;
+  const reRecall = /(已收回訊息|撤回了一條|撤回了消息|收回了一則)/;
+  const reMedia = /^\[(貼圖|照片|影片|語音訊息|檔案|圖片|動態貼圖|連結|位置資訊|聯絡資訊)\]$/;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+
+    // Date line
+    if (reDateSlash.test(line) || reDateDot.test(line)) {
+      curDate = line.replace(/（.+?）/, '').replace(/\(.+?\)/, '').trim();
+      continue;
+    }
+
+    // Message line (Android 24h)
+    let m = reMsg24.exec(line);
+    if (m) {
+      push(curDate, m[1], m[2], m[3]);
+      continue;
+    }
+
+    // Message line (iOS 上午/下午)
+    m = reMsgAMPM.exec(line);
+    if (m) {
+      const t = normalizeTime(m[1], m[2]);
+      push(curDate, t, m[3], m[4]);
+      continue;
+    }
+
+    // Message line (AM/PM English)
+    m = reMsgAMPM2.exec(line);
+    if (m) {
+      const t = normalizeTimeEng(m[3], m[1]);
+      push(curDate, t, m[3], m[4]);
+      continue;
+    }
+  }
+
+  function push(date, time, sender, content) {
+    const isRecall = reRecall.test(content) || reRecall.test(sender);
+    const isSystem = reSys.test(content) && !reMsg24.test(content) || reSys.test(sender) && sender.length < 2;
+    const isMedia  = reMedia.test(content.trim());
+    msgs.push({
+      date, time, sender: sender.trim(), content: content.trim(),
+      isRecall, isSystem, isMedia,
+      ts: toMinutes(date, time)
+    });
+  }
+  return msgs;
+}
+
+function normalizeTime(ampm, timeStr) {
+  let [h, m] = timeStr.split(':').map(Number);
+  if (ampm === '下午' || ampm === '午後') { if (h < 12) h += 12; }
+  if ((ampm === '上午' || ampm === '午前') && h === 12) h = 0;
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+}
+function normalizeTimeEng(pm, timeStr) {
+  let [h, m] = timeStr.split(':').map(Number);
+  if (pm.toUpperCase() === 'PM' && h < 12) h += 12;
+  if (pm.toUpperCase() === 'AM' && h === 12) h = 0;
+  return String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
+}
+function toMinutes(date, time) {
+  if (!date || !time) return 0;
+  const d = date.replace(/\D/g, '').slice(0, 8);
+  const [h, mi] = time.split(':').map(Number);
+  const base = parseInt(d) * 1440;
+  return base + h * 60 + mi;
+}
+
+/* ── Diff algorithm ── */
+// LCS-based on (sender, content) key, ignoring time
+function diffMessages(aMsgs, bMsgs, toleranceMins) {
+  const hideMedia  = document.getElementById('opt-hide-media').checked;
+  const hideSystem = document.getElementById('opt-hide-system').checked;
+  const filterSender = document.getElementById('opt-sender').value.trim();
+  const filterKW     = document.getElementById('opt-keyword').value.trim();
+
+  function shouldInclude(msg) {
+    if (hideMedia && msg.isMedia) return false;
+    if (hideSystem && msg.isSystem) return false;
+    if (filterSender && msg.sender.indexOf(filterSender) < 0) return false;
+    if (filterKW && msg.content.indexOf(filterKW) < 0) return false;
+    return true;
+  }
+
+  const A = aMsgs.filter(shouldInclude);
+  const B = bMsgs.filter(shouldInclude);
+
+  // Key: sender + normalized content
+  function key(msg) { return msg.sender + '|||' + msg.content.trim().toLowerCase(); }
+
+  // DP LCS on keys
+  const n = A.length, m2 = B.length;
+  // For large files, limit to avoid freeze
+  const maxN = Math.min(n, 3000), maxM = Math.min(m2, 3000);
+  const An = A.slice(0, maxN), Bn = B.slice(0, maxM);
+
+  const dp = [];
+  for (let i = 0; i <= maxN; i++) { dp[i] = new Int32Array(maxM + 1); }
+  for (let i = 1; i <= maxN; i++) {
+    for (let j = 1; j <= maxM; j++) {
+      if (key(An[i-1]) === key(Bn[j-1])) dp[i][j] = dp[i-1][j-1] + 1;
+      else dp[i][j] = Math.max(dp[i-1][j], dp[i][j-1]);
+    }
+  }
+
+  // Backtrack
+  const aligned = []; // [{a, b, type}]
+  let i = maxN, j = maxM;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && key(An[i-1]) === key(Bn[j-1])) {
+      aligned.unshift({ a: An[i-1], b: Bn[j-1], type: 'same' });
+      i--; j--;
+    } else if (j > 0 && (i === 0 || dp[i][j-1] >= dp[i-1][j])) {
+      aligned.unshift({ a: null, b: Bn[j-1], type: 'only-b' });
+      j--;
+    } else {
+      aligned.unshift({ a: An[i-1], b: null, type: 'only-a' });
+      i--;
+    }
+  }
+
+  // Append truncated remainder if large file
+  for (let x = maxN; x < n; x++) aligned.push({ a: A[x], b: null, type: 'only-a' });
+  for (let x = maxM; x < m2; x++) aligned.push({ a: null, b: B[x], type: 'only-b' });
+
+  // Time-tolerance pass: merge nearby same-sender pairs
+  for (let r = 0; r < aligned.length; r++) {
+    const row = aligned[r];
+    if (row.type === 'only-a' && row.a) {
+      // Look ahead for a matching only-b
+      for (let s = r+1; s < Math.min(r+5, aligned.length); s++) {
+        const nr = aligned[s];
+        if (nr.type === 'only-b' && nr.b && nr.b.sender === row.a.sender) {
+          const timeDiff = Math.abs(row.a.ts - nr.b.ts);
+          if (timeDiff <= toleranceMins) {
+            // Mark as modified
+            row.b = nr.b;
+            row.type = (row.a.content !== nr.b.content) ? 'modified' : 'same';
+            aligned.splice(s, 1);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return aligned;
+}
+
+/* ── Render ── */
+function runCompare() {
+  const tolerance = parseInt(document.getElementById('opt-tolerance').value) || 2;
+  const rows = diffMessages(state.a.msgs, state.b.msgs, tolerance);
+  state.rows = rows;
+
+  // Stats
+  let onlyA = 0, onlyB = 0, same = 0, modified = 0, recalled = 0;
+  rows.forEach(r => {
+    if (r.type === 'only-a') { if (r.a.isRecall) recalled++; else onlyA++; }
+    else if (r.type === 'only-b') { if (r.b.isRecall) recalled++; else onlyB++; }
+    else if (r.type === 'modified') modified++;
+    else same++;
+  });
+
+  document.getElementById('stats-bar').innerHTML = `
+    <div class="stat-card"><div class="stat-num stat-gray">${rows.length}</div><div class="stat-lbl">總訊息行數</div></div>
+    <div class="stat-card"><div class="stat-num stat-green">${onlyA}</div><div class="stat-lbl">A 獨有</div></div>
+    <div class="stat-card"><div class="stat-num stat-blue">${onlyB}</div><div class="stat-lbl">B 獨有</div></div>
+    <div class="stat-card"><div class="stat-num stat-amber">${modified}</div><div class="stat-lbl">有差異</div></div>
+    <div class="stat-card"><div class="stat-num stat-red">${recalled}</div><div class="stat-lbl">收回訊息</div></div>
+    <div class="stat-card"><div class="stat-num stat-gray">${same}</div><div class="stat-lbl">完全相同</div></div>
+  `;
+
+  document.getElementById('header-name-a').textContent = state.a.name;
+  document.getElementById('header-name-b').textContent = state.b.name;
+
+  document.getElementById('empty').style.display = 'none';
+  document.getElementById('results').style.display = '';
+
+  state.filter = 'all';
+  document.getElementById('live-search').value = '';
+  renderRows();
+}
+
+function renderRows() {
+  const filterMode = state.filter;
+  const keyword    = document.getElementById('live-search').value.trim().toLowerCase();
+
+  let rows = state.rows;
+
+  if (filterMode === 'diff')   rows = rows.filter(r => r.type !== 'same');
+  if (filterMode === 'only-a') rows = rows.filter(r => r.type === 'only-a');
+  if (filterMode === 'only-b') rows = rows.filter(r => r.type === 'only-b');
+
+  if (keyword) {
+    rows = rows.filter(r => {
+      const ac = r.a ? r.a.content.toLowerCase() : '';
+      const bc = r.b ? r.b.content.toLowerCase() : '';
+      return ac.includes(keyword) || bc.includes(keyword);
+    });
+  }
+
+  const frag = document.createDocumentFragment();
+  let lastDate = '';
+
+  rows.forEach(row => {
+    const dateStr = (row.a || row.b)?.date || '';
+    if (dateStr && dateStr !== lastDate) {
+      lastDate = dateStr;
+      const div = document.createElement('div');
+      div.className = 'diff-row';
+      div.innerHTML = `<div class="date-divider" style="grid-column:1/-1">— ${dateStr} —</div>`;
+      frag.appendChild(div);
+    }
+
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'diff-row';
+    rowDiv.appendChild(buildCell(row.a, row.type === 'only-a' ? 'only-a' : row.type === 'modified' ? 'modified' : row.type === 'same' ? '' : 'empty', !row.a));
+    rowDiv.appendChild(buildCell(row.b, row.type === 'only-b' ? 'only-b' : row.type === 'modified' ? 'modified' : row.type === 'same' ? '' : 'empty', !row.b));
+    frag.appendChild(rowDiv);
+  });
+
+  const container = document.getElementById('diff-container');
+  container.innerHTML = '';
+  container.appendChild(frag);
+
+  if (rows.length === 0) {
+    container.innerHTML = '<div style="text-align:center;padding:40px;color:var(--text3)">沒有符合條件的訊息</div>';
+  }
+}
+
+function buildCell(msg, extraClass, isEmpty) {
+  const cell = document.createElement('div');
+  cell.className = 'diff-cell' + (isEmpty ? ' empty' : '') + (extraClass ? ' '+extraClass : '');
+
+  if (isEmpty || !msg) return cell;
+
+  if (msg.isRecall) cell.classList.add('recalled');
+  if (msg.isSystem) cell.classList.add('system-msg');
+
+  const metaEl = document.createElement('div');
+  metaEl.className = 'msg-meta';
+  metaEl.innerHTML = `<span class="msg-sender">${esc(msg.sender)}</span><span class="msg-time">${msg.time}</span>`;
+
+  const bodyEl = document.createElement('div');
+  bodyEl.className = 'msg-body' + (msg.isMedia ? ' media' : '') + (msg.isRecall ? ' recalled' : '');
+  bodyEl.textContent = msg.isRecall ? '⚠ 已收回訊息' : msg.content;
+
+  cell.appendChild(metaEl);
+  cell.appendChild(bodyEl);
+  return cell;
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function setFilter(mode) {
+  state.filter = mode;
+  ['all','diff','only-a','only-b'].forEach(k => {
+    document.getElementById('fb-'+k).classList.toggle('active', k === mode);
+  });
+  renderRows();
+}
+
+function applyFilter() { renderRows(); }
+</script>
+</body>
+</html>
